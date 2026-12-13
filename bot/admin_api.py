@@ -1024,11 +1024,35 @@ async def admin_push_unsubscribe(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def admin_push_fcm(request: web.Request) -> web.Response:
+    """APK (Capacitor) FCM tokenini saqlash."""
+    admin_id = _require_admin(request)
+    try:
+        body = await request.json()
+    except Exception as exc:
+        raise web.HTTPBadRequest(text="JSON noto'g'ri") from exc
+    token = str(body.get("token") or "").strip()
+    if not token:
+        raise web.HTTPBadRequest(text="token kerak")
+    from bot.fcm_notify import save_token
+
+    save_token(admin_id, token)
+    logger.info("Admin %s FCM token saqlandi", admin_id)
+    return web.json_response({"ok": True})
+
+
 async def admin_push_test(request: web.Request) -> web.Response:
     """Send a test Web Push to all stored admin subscriptions."""
     _require_admin(request)
     from bot.database import list_push_subscriptions
+    from bot.fcm_notify import list_tokens, send_admin_fcm
     from bot.webpush_notify import send_admin_push
+
+    fcm_sent = await send_admin_fcm(
+        "🔔 Bildirishnoma ishlayapti", "Test — Baraka Admin ilovasi"
+    )
+    if list_tokens():
+        return web.json_response({"ok": fcm_sent > 0, "fcm": fcm_sent})
 
     count = len(list_push_subscriptions())
     if count == 0:
@@ -1116,4 +1140,5 @@ def register_admin_routes(app: web.Application) -> None:
     app.router.add_post("/api/admin/push/subscribe", admin_push_subscribe)
     app.router.add_post("/api/admin/push/unsubscribe", admin_push_unsubscribe)
     app.router.add_post("/api/admin/push/test", admin_push_test)
+    app.router.add_post("/api/admin/push/fcm", admin_push_fcm)
     app.router.add_post("/api/admin/notify/test", admin_telegram_test)

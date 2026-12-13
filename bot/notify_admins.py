@@ -119,5 +119,11 @@ async def notify_admins_text(
             await send_admin_push(title, _push_body(text), url="/admin/")
         except Exception as exc:
             logger.warning("Admin Web Push xato: %s", exc)
+        try:
+            from bot.fcm_notify import send_admin_fcm
+
+            await send_admin_fcm(title, _push_body(text), order_id=order_id)
+        except Exception as exc:
+            logger.warning("Admin FCM xato: %s", exc)
 
     return sent

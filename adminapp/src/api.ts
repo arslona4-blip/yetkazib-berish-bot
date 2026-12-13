@@ -296,6 +296,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ endpoint }),
     }),
+  pushFcm: (auth: AuthState | null, token: string) =>
+    req<{ ok: boolean }>('/api/admin/push/fcm', auth, {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
   pushTest: (auth: AuthState | null) =>
     req<{ ok: boolean; subscriptions?: number; error?: string }>(
       '/api/admin/push/test',

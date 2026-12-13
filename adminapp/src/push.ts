@@ -1,4 +1,50 @@
 import { api, type AuthState } from './api'
+import { Capacitor } from '@capacitor/core'
+import { PushNotifications } from '@capacitor/push-notifications'
+
+/** APK ichidami (Capacitor) */
+export function isNativeApp(): boolean {
+  return Capacitor.isNativePlatform()
+}
+
+let nativeListenersAdded = false
+
+/** APK: Firebase (FCM) — ilova yopiq/qulflangan bo‘lsa ham xabar keladi */
+async function enableNativePush(auth: AuthState): Promise<boolean> {
+  await PushNotifications.createChannel({
+    id: 'orders',
+    name: 'Yangi buyurtmalar',
+    description: 'Mijoz buyurtma berganda',
+    importance: 5,
+    visibility: 1,
+    sound: 'order',
+    vibration: true,
+    lights: true,
+    lightColor: '#22c55e',
+  })
+  let perm = await PushNotifications.checkPermissions()
+  if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+    perm = await PushNotifications.requestPermissions()
+  }
+  if (perm.receive !== 'granted') {
+    throw new Error('Bildirishnoma ruxsati berilmadi — Sozlamalar → Ilovalar → Baraka Admin → Bildirishnomalar')
+  }
+  const token = await new Promise<string>((resolve, reject) => {
+    if (!nativeListenersAdded) {
+      nativeListenersAdded = true
+      void PushNotifications.addListener('pushNotificationActionPerformed', () => {
+        window.location.href = '/admin/'
+      })
+    }
+    void PushNotifications.addListener('registration', (t) => resolve(t.value))
+    void PushNotifications.addListener('registrationError', (e) =>
+      reject(new Error(`FCM: ${e.error}`)),
+    )
+    void PushNotifications.register()
+  })
+  await api.pushFcm(auth, token)
+  return true
+}
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -30,6 +76,7 @@ export function isLikelyTelegramWebView(): boolean {
 
 export async function enableAdminPush(auth: AuthState): Promise<boolean> {
   if (typeof window === 'undefined') return false
+  if (isNativeApp()) return enableNativePush(auth)
 
   if (isLikelyTelegramWebView()) {
     throw new Error(
